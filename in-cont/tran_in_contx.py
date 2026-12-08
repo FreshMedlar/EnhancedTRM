@@ -55,6 +55,9 @@ class ICLTransformer(nn.Module):
         self.x_enc = nn.Linear(X_DIM, D_MODEL)
         self.y_enc = nn.Linear(1, D_MODEL)
         
+        # Positional Embeddings
+        self.pos_emb = nn.Embedding(SEQ_LEN * 2, D_MODEL)
+        
         # Transformer Backbone
         # We use a standard Encoder with causal masking (acts like a Decoder)
         encoder_layer = nn.TransformerEncoderLayer(d_model=D_MODEL, nhead=N_HEAD, 
@@ -77,6 +80,10 @@ class ICLTransformer(nn.Module):
         # We create a sequence of length 2*L
         combined = torch.stack((x_emb, y_emb), dim=2) # (B, L, 2, D_model)
         combined = combined.view(B, L*2, D_MODEL) # (B, 2L, D_model)
+        
+        # Add positional embeddings to break permutation symmetry
+        positions = torch.arange(L*2, device=combined.device).unsqueeze(0).expand(B, L*2)
+        combined = combined + self.pos_emb(positions)
         
         # Create Causal Mask (upper triangular is -inf)
         # This prevents the model from seeing future tokens.

@@ -104,7 +104,7 @@ def train():
     print(f"Device: {cfg.DEVICE} | Pop: {cfg.POP_SIZE} | Steps: {cfg.STEPS} | Dim: {cfg.INPUT_DIM}")
     
     if args.wandb:
-        wandb.init(project="In-Context-Learning-Hebbian", config=vars(cfg))
+        wandb.init(project="In-Context-Learning", config=vars(cfg))
     else:
         wandb.init(mode="disabled")
     
@@ -156,15 +156,13 @@ def train():
         if (gen + 1) % 50 == 0 or gen == 0:
             print(f"Gen {gen+1:4d} | Avg L: {avg_loss:.4f} | Best L: {best_loss:.4f} | First L: {first_losses.mean().item():.4f} | Last L: {last_losses.mean().item():.4f}")
             
-    wandb.finish()
-    
     # Final Visual Verification
-    print("\n--- Final Test (Loss per Position) ---")
+    print("\n--- Testing In-Context Learning Capabilities ---")
     final_model = BatchedHebbianNet(cfg.INPUT_DIM, cfg.HIDDEN_DIM, cfg.OUTPUT_DIM, population_size=1, device=cfg.DEVICE)
     final_model.load_flat_params(center_params.view(1, -1))
     
     final_model.reset_episode()
-    test_x, test_y = get_batch(100, cfg.SEQ_LEN, cfg.INPUT_DIM, cfg.DEVICE)
+    test_x, test_y = get_batch(1000, cfg.SEQ_LEN, cfg.INPUT_DIM, cfg.DEVICE)
     
     pos_losses = []
     for t in range(cfg.SEQ_LEN):
@@ -187,6 +185,17 @@ def train():
         bar_len = int((loss / max_l) * 20) if max_l > 0 else 0
         bar = "█" * bar_len
         print(f"{i:<5} | {loss:.4f}     | {bar}")
+
+    print("\nInterpretation:")
+    print("- Pos 0: High loss (Model hasn't seen 'w' yet, guessing blindly)")
+    print(f"- Pos {cfg.SEQ_LEN-1}: Low loss (Model 'learned' 'w' in-context and applied it)")
+
+    # Log final results to WandB
+    if wandb.run is not None:
+        data = [[i, loss] for i, loss in enumerate(pos_losses)]
+        table = wandb.Table(data=data, columns=["position", "mse"])
+        wandb.log({"mse_per_position_plot": wandb.plot.line(table, "position", "mse", title="MSE Loss per Position")})
+        wandb.finish()
 
 if __name__ == "__main__":
     train()
